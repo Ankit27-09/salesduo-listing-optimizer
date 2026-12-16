@@ -6,7 +6,9 @@
 
 **Enter an ASIN. Get a rewrite that follows Amazon's current listing rules. Keep every version.**
 
-[**Live app**](https://salesduo-listing-optimizer.vercel.app) · [**Walkthrough video**](https://www.youtube.com/watch?v=jeLGQV7pC1c)
+**Live:** https://salesduo-listing-optimizer.vercel.app
+
+**Watch Demo Video:** https://www.youtube.com/watch?v=jeLGQV7pC1c
 
 ![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![React 19](https://img.shields.io/badge/React-19-1868DB?logo=react&logoColor=white)
