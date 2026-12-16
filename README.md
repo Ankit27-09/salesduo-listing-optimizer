@@ -1,40 +1,58 @@
+<div align="center">
+
+<img src="frontend/public/favicon.svg" alt="Listing Optimizer logo" width="76">
+
 # Amazon Listing Optimizer
 
-Enter an ASIN. The app fetches the live Amazon listing, rewrites it with Gemini so it fits Amazon's current listing rules, shows both versions side by side, and saves every run in MySQL so you can see how the copy evolved.
+**Enter an ASIN. Get a rewrite that follows Amazon's current listing rules. Keep every version.**
 
-**Stack:** TypeScript, React (Vite), Node.js with Express, MySQL 8, Gemini API
+[**Live app**](https://salesduo-listing-optimizer.vercel.app) · **Walkthrough video:** _add link_
 
-**Live app:** _add link_ · **Walkthrough video:** _add link_
+![TypeScript strict](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-1868DB?logo=react&logoColor=white)
+![Node.js 22](https://img.shields.io/badge/Node.js-22-0E8A62?logo=nodedotjs&logoColor=white)
+![Express 5](https://img.shields.io/badge/Express-5-334155?logo=express&logoColor=white)
+![MySQL 8](https://img.shields.io/badge/MySQL-8-0B7C8C?logo=mysql&logoColor=white)
+![Gemini API](https://img.shields.io/badge/Gemini-API-6440D8?logo=googlegemini&logoColor=white)
+
+[How it works](#how-it-works) · [Run it locally](#run-it-locally) · [Fetching Amazon pages](#fetching-amazon-pages) · [Prompt design](#prompt-design) · [Trade-offs](#trade-offs) · [Deployment](#deployment)
+
+</div>
+
+![Side-by-side view of a MacBook listing: the original title fails the length rule, the AI version passes every check, and past runs are listed on the right](docs/comparison.png)
+
+<p align="center"><em>A real run on the live app. The 116-character title becomes 69 characters, inside Amazon's limit of 75.</em></p>
 
 ## Highlights
 
 - **Improvement is measured.** The same rule checks score the original listing and the AI version, so you see "1 issue" against "Passes all checks".
 - **It follows the 2026 title rule.** Since July 27, 2026, Amazon caps titles at [75 characters](https://sellercentral.amazon.com/seller-forums/discussions/t/145b6d0f-999c-4555-896c-c694bda2e470) in every category except media.
-- **The AI output is checked, then repaired.** Rule violations and invented numbers go back to the model as a precise list of fixes.
+- **AI output is checked, then repaired.** Rule violations and invented numbers go back to Gemini as a precise list of fixes.
 - **Any two runs can be compared**, not only original against optimized.
 
-## Architecture
+| Requirement | Where to look |
+| --- | --- |
+| Live ASIN data, missing fields, page variations | [amazonFetcher.ts](backend/src/services/amazonFetcher.ts), [listingParser.ts](backend/src/services/listingParser.ts) |
+| Structured AI output and prompts | [optimizationPrompt.ts](backend/src/services/optimizationPrompt.ts), [llmOptimizer.ts](backend/src/services/llmOptimizer.ts) |
+| Amazon policy compliance | [listingPolicy.ts](backend/src/services/listingPolicy.ts) |
+| Side-by-side comparison | [ComparisonView.tsx](frontend/src/components/ComparisonView.tsx) |
+| MySQL storage with timestamps | [schema.sql](backend/src/db/schema.sql), [optimizations.repository.ts](backend/src/db/optimizations.repository.ts) |
+| History per ASIN | [HistoryPanel.tsx](frontend/src/components/HistoryPanel.tsx), [useOptimizationRuns.ts](frontend/src/hooks/useOptimizationRuns.ts) |
 
-```mermaid
-flowchart LR
-  UI[React UI] -->|POST /api/optimize<br>GET /api/history/:asin| API[Express controller]
-  API --> F[amazonFetcher]
-  F -->|retry, next marketplace,<br>optional proxy| AMZ[(Amazon)]
-  F --> P[listingParser]
-  API --> L[llmOptimizer]
-  L --> G[(Gemini)]
-  L --> C{listingPolicy<br>checks}
-  C -->|problems: repair,<br>up to 3 attempts| L
-  API --> R[repository] --> DB[(MySQL)]
-```
+## How it works
 
-1. The controller validates the ASIN before any network call.
-2. `amazonFetcher` downloads the product page and `listingParser` turns the HTML into plain data.
-3. `llmOptimizer` asks Gemini for JSON, validates it, checks it against policy and the source listing, and repairs it if needed.
-4. The repository stores the original and the optimized copy as one row.
-5. The UI reads runs back from the history endpoint, so what you see is what MySQL stored.
+![System architecture: React on Vercel calls an Express API on Railway, which fetches the page from Amazon, rewrites it with Gemini, checks the result in code and saves it in MySQL](docs/architecture.png)
 
-The layout follows the structure in the assignment guide, with `.ts` and `.tsx` files in place of `.js` and `.jsx`.
+The numbers match the diagram.
+
+1. **Request.** The form checks the ASIN format, and the API checks it again before any network call.
+2. **Page.** `amazonFetcher` downloads the live product page. It uses the scraping proxy only when direct requests fail.
+3. **Clean listing.** `listingParser` turns the HTML into plain data, and `llmOptimizer` sends it to Gemini.
+4. **Draft copy.** `listingPolicy` checks the reply in plain code. Exact problems go back to Gemini, up to 3 attempts in total.
+5. **Final copy.** The repository saves the original and the AI version together as one row.
+6. **Runs.** The UI reloads the history from the API, so the screen shows what MySQL stored.
+
+### Project structure
 
 ```
 backend/
@@ -63,6 +81,7 @@ frontend/
     hooks/                         Request state, server status, elapsed time
     services/api.ts                API client
     types.ts                       Shape of the API responses
+docs/                              Architecture diagram and screenshot
 ```
 
 ## Run it locally
@@ -103,7 +122,7 @@ npm test                # in backend: unit tests, no network or database needed
 | `DB_SSL` | No | `true` for hosted databases that require TLS |
 | `GEMINI_MODELS` | No | Models to try, in order. Busy ones are tried again |
 | `AMAZON_MARKETPLACES` | No | Stores to try, in order. Default `amazon.com,amazon.in` |
-| `AMAZON_PROXY_TEMPLATE` | No | Scraping API URL containing `{url}`, used only when Amazon blocks direct requests |
+| `AMAZON_PROXY_TEMPLATE` | No | Scraping API URL containing `{url}`, used only when direct requests fail |
 | `FRONTEND_ORIGIN` | In production | Frontend URL allowed by CORS |
 | `VITE_API_URL` (frontend) | In production | Backend URL |
 
@@ -139,21 +158,21 @@ One table, `listing_optimizations` ([schema.sql](backend/src/db/schema.sql)), wi
 - **Integrity:** a `CHECK` constraint rejects any row without 3 to 5 keywords, even if application code has a bug.
 - **Time:** sessions are pinned to UTC and the browser converts to local time.
 
-## How Amazon pages are fetched
+## Fetching Amazon pages
 
-The fetcher uses plain HTTP and Cheerio rather than a headless browser. The fields we need are in the server-rendered HTML, so a request takes about two seconds and runs on a small free host. The trade-off is that content loaded later by JavaScript is not visible.
+The fetcher uses plain HTTP and Cheerio rather than a headless browser. The fields we need are in the server-rendered HTML, so a request takes about two seconds and runs on a small host. The trade-off is that content loaded later by JavaScript is not visible.
 
 | Situation | Handling |
 | --- | --- |
+| Amazon blocks the server | Retried, then sent through the proxy in `AMAZON_PROXY_TEMPLATE` if one is set. Bot checks sent with status 200 are detected from the page body |
 | ASIN exists only in some countries | Tries each marketplace in order. `B08N5WRWNW` is a 404 on amazon.com but live on amazon.in |
-| Bot check, including ones sent with status 200 | Detected from the page body, retried, then sent through the proxy if one is configured |
 | One store says 404, another is blocked | Reported as blocked, because "not found" would be a guess |
 | Amazon returns a different variant | Compared with the ASIN in the page's form, saved, and shown as a warning |
 | Different templates (apparel, books, A+ pages) | Fallback selectors for each field. The A+ "brand story" is skipped because it describes the company |
 | Description made only of images | Slideshow buttons and image captions are ignored, so it counts as missing |
 | Missing description or bullets | Saved as empty, shown as "Amazon shows none", and the AI works from what exists |
 
-Amazon blocks data-center addresses more often than home connections. If that happens on your host, set `AMAZON_PROXY_TEMPLATE`.
+**The proxy matters in the cloud.** From Railway, Amazon refused 6 of 10 direct test runs. With the proxy set, the next 6 all succeeded. Local development rarely needs it.
 
 ## Prompt design
 
@@ -233,22 +252,23 @@ Fix every problem above, keep everything that was not flagged, and return the co
 - **The number check has limits.** It catches a wrong "24 hours" but not a false claim without a number. A person should still review copy before publishing.
 - **The 75-character limit applies to everything**, including books, where Amazon allows more. Shorter is always valid.
 - **Busy models are retried, within a limit.** Free Gemini models are often overloaded. The app moves to the next model, then asks the busy ones again for up to two minutes per run. The default order puts the model that answered most reliably in testing first.
-- **The request is synchronous.** In testing most runs took 5 to 25 seconds, and about 90 when Gemini was overloaded, so a job queue would add complexity without a clear gain at this scale.
+- **The request is synchronous.** In testing most runs took 5 to 30 seconds, and about 90 when Gemini was overloaded, so a job queue would add complexity without a clear gain at this scale.
 - **No login.** History is shared by everyone using the app. A rate limit protects the Gemini quota.
 
 **Sources for the rules:** the 75-character cap comes from Amazon's announcement linked above. The banned characters, repeated-word rule and prohibited phrases follow Amazon's published guidance as summarized by [seller guides](https://www.verticalrail.com/blog/yes-the-rumors-are-true-amazon-is-changing-product-title-requirements). The phrase list is a practical subset, not Amazon's full list.
 
 **Next steps:** generate Amazon's new 125-character Item Highlights field, let users pick the marketplace, and highlight word-level changes between runs.
 
-## Deploy
+## Deployment
 
 **Backend and MySQL on [Railway](https://railway.com)**
 
 1. Create a project, add a **MySQL** database, then add a service from this GitHub repository.
 2. In the service settings set **Root Directory** to `/backend` and **Pre-deploy Command** to `npm run db:init:prod`. Railway compiles the TypeScript with `npm run build` and runs `npm start` by itself.
-3. Add the variables below, deploy, then generate a public domain under **Networking**.
+3. Add the variables below, deploy, then generate a public domain for port 4000 under **Networking**.
 
 ```
+PORT=4000
 DB_HOST=${{MySQL.MYSQLHOST}}
 DB_PORT=${{MySQL.MYSQLPORT}}
 DB_USER=${{MySQL.MYSQLUSER}}
@@ -256,12 +276,13 @@ DB_PASSWORD=${{MySQL.MYSQLPASSWORD}}
 DB_NAME=${{MySQL.MYSQLDATABASE}}
 GEMINI_API_KEY=your key
 FRONTEND_ORIGIN=https://your-app.vercel.app
+AMAZON_PROXY_TEMPLATE=https://api.scraperapi.com/?api_key=your key&url={url}
 ```
 
 **Frontend on [Vercel](https://vercel.com)**
 
 1. Import the repository and set **Root Directory** to `frontend`.
 2. Set `VITE_API_URL` to the Railway domain, without a trailing slash, and deploy.
-3. Put the final Vercel URL in `FRONTEND_ORIGIN` on Railway.
+3. Put the final Vercel URL in `FRONTEND_ORIGIN` on Railway and deploy again.
 
 Open the app in a private window, run an ASIN, reload, and choose **View history** to confirm the run was saved.
