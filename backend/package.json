@@ -1,0 +1,37 @@
+{
+  "name": "listing-optimizer-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "start": "node dist/server.js",
+    "db:init": "tsx src/db/initDb.ts",
+    "db:init:prod": "node dist/db/initDb.js",
+    "typecheck": "tsc",
+    "test": "node --import tsx --import ./tests/setup.ts --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@google/genai": "^3.10.0",
+    "cheerio": "^1.2.0",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "mysql2": "^3.27.0",
+    "zod": "^4.6.7"
+  },
+  "overrides": {
+    "css-what": "^8.1.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.8",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2"
+  }
+}
